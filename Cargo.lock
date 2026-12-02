@@ -182,7 +182,24 @@ dependencies = [
 
 [[package]]
 name = "neuromorphic-drivers"
-version = "0.19.0"
+version = "0.19.1"
+dependencies = [
+ "bincode",
+ "libc",
+ "libusb1-sys",
+ "neuromorphic-types 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "paste",
+ "rusb",
+ "serde",
+ "thiserror 2.0.20",
+ "windows-sys",
+]
+
+[[package]]
+name = "neuromorphic-drivers"
+version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a2a91c432d2b4ec1d639b157b272d0314f8b2ca7b54e80a22fd2163be52dfe0"
 dependencies = [
  "bincode",
  "libc",
@@ -411,7 +428,7 @@ name = "python"
 version = "0.0.0"
 dependencies = [
  "cc",
- "neuromorphic-drivers",
+ "neuromorphic-drivers 0.19.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "numpy",
  "paste",
  "pyo3",
