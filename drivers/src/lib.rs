@@ -7,6 +7,8 @@ pub mod flag;
 pub mod properties;
 pub mod ring;
 pub mod usb;
+#[cfg(windows)]
+pub mod winusb;
 
 pub use adapters::Adapter;
 pub use device::Device as GenericDevice;

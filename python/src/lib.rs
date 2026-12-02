@@ -29,6 +29,24 @@ fn list_devices() -> pyo3::PyResult<Vec<ListedDevice>> {
         .collect())
 }
 
+#[cfg(windows)]
+#[pyo3::pyfunction]
+#[pyo3(signature = (program=None, parameters=""))]
+fn install_winusb_drivers(
+    python: pyo3::Python,
+    program: Option<std::path::PathBuf>,
+    parameters: &str,
+) -> pyo3::PyResult<bool> {
+    python
+        .detach(|| match program {
+            Some(program) => {
+                neuromorphic_drivers_rs::winusb::install_elevated(&program, parameters)
+            }
+            None => neuromorphic_drivers_rs::winusb::install(),
+        })
+        .map_err(|error| pyo3::exceptions::PyRuntimeError::new_err(format!("{error}")))
+}
+
 #[pyo3::pyclass]
 struct Davis346Orientation {
     #[pyo3(get)]
@@ -612,5 +630,7 @@ impl Device {
 fn neuromorphic_drivers(module: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
     module.add_class::<Device>()?;
     module.add_function(pyo3::wrap_pyfunction!(list_devices, module)?)?;
+    #[cfg(windows)]
+    module.add_function(pyo3::wrap_pyfunction!(install_winusb_drivers, module)?)?;
     Ok(())
 }

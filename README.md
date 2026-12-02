@@ -94,6 +94,12 @@ On Linux, run the following comman after installing the package to install UDEV 
 neuromorphic-drivers-install-udev-rules
 ```
 
+On Windows, run the following command after installing the package to install WinUSB drivers. Windows asks for administrator rights if a driver is missing.
+
+```sh
+neuromorphic-drivers-install-winusb-drivers
+```
+
 The following script reads data from a connected device.
 
 ```py

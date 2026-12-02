@@ -83,6 +83,15 @@ macro_rules! vendor_and_product_id_for {
     }};
 }
 
+macro_rules! vendor_and_product_ids_for {
+    (usb, $module:ident) => {
+        <$module::Device as crate::device::Usb>::VENDOR_AND_PRODUCT_IDS
+    };
+    (ethernet, $module:ident) => {
+        &[] as &[(u16, u16)]
+    };
+}
+
 macro_rules! unpack_for {
     (usb, $module:ident, $device_type:expr, $error:expr) => {{
         let _ = $device_type;
@@ -297,6 +306,20 @@ macro_rules! register {
                     );
                 )+
                 Ok(result)
+            }
+
+            pub fn usb_vendor_and_product_ids() -> Vec<(u16, u16, &'static str)> {
+                let mut result = Vec::new();
+                $(
+                    result.extend(
+                        vendor_and_product_ids_for!($transport, $module)
+                            .iter()
+                            .map(|&(vendor_id, product_id)| {
+                                (vendor_id, product_id, $module::Device::PROPERTIES.name)
+                            }),
+                    );
+                )+
+                result
             }
 
             pub fn open(

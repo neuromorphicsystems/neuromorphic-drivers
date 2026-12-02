@@ -12,6 +12,7 @@ from .neuromorphic_drivers import (  # ty: ignore[unresolved-import]
 from .orientation import *
 from .packet import *
 from .udev import *
+from .winusb import *
 
 
 @dataclasses.dataclass
