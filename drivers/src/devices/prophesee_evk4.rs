@@ -452,23 +452,6 @@ impl device::Usb for Device {
             TIMEOUT,
         )?; // psee,ccam5_imx636 psee,ccam5_gen42
 
-        // Read default biases
-        let chip_firmware_biases = ChipFirmwareBiases {
-            pr: BiasPr::read(&handle)?.idac_ctl as u8,
-            fo: BiasFo::read(&handle)?.idac_ctl as u8,
-            hpf: BiasHpf::read(&handle)?.idac_ctl as u8,
-            diff_on: BiasDiffOn::read(&handle)?.idac_ctl as u8,
-            diff: BiasDiff::read(&handle)?.idac_ctl as u8,
-            diff_off: BiasDiffOff::read(&handle)?.idac_ctl as u8,
-            inv: BiasInv::read(&handle)?.idac_ctl as u8,
-            refr: BiasRefr::read(&handle)?.idac_ctl as u8,
-            reqpuy: BiasReqpuy::read(&handle)?.idac_ctl as u8,
-            reqpux: BiasReqpux::read(&handle)?.idac_ctl as u8,
-            sendreqpdy: BiasSendreqpdy::read(&handle)?.idac_ctl as u8,
-            unknown_1: BiasUnknown1::read(&handle)?.idac_ctl as u8,
-            unknown_2: BiasUnknown2::read(&handle)?.idac_ctl as u8,
-        };
-
         // issd_evk3_imx636_stop in hal_psee_plugins/include/devices/imx636/imx636_evk3_issd.h {
         RoiCtrl {
             reserved_0_1: 0,
@@ -903,6 +886,24 @@ impl device::Usb for Device {
             &[0x72, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
             TIMEOUT,
         )?;
+
+        // Read default biases
+        let chip_firmware_biases = ChipFirmwareBiases {
+            pr: BiasPr::read(&handle)?.idac_ctl as u8,
+            fo: BiasFo::read(&handle)?.idac_ctl as u8,
+            hpf: BiasHpf::read(&handle)?.idac_ctl as u8,
+            diff_on: BiasDiffOn::read(&handle)?.idac_ctl as u8,
+            diff: BiasDiff::read(&handle)?.idac_ctl as u8,
+            diff_off: BiasDiffOff::read(&handle)?.idac_ctl as u8,
+            inv: BiasInv::read(&handle)?.idac_ctl as u8,
+            refr: BiasRefr::read(&handle)?.idac_ctl as u8,
+            reqpuy: BiasReqpuy::read(&handle)?.idac_ctl as u8,
+            reqpux: BiasReqpux::read(&handle)?.idac_ctl as u8,
+            sendreqpdy: BiasSendreqpdy::read(&handle)?.idac_ctl as u8,
+            unknown_1: BiasUnknown1::read(&handle)?.idac_ctl as u8,
+            unknown_2: BiasUnknown2::read(&handle)?.idac_ctl as u8,
+        };
+
         update_configuration(&handle, &chip_firmware_biases, None, &configuration)?;
 
         // issd_evk3_imx636_start in hal_psee_plugins/include/devices/imx636/imx636_evk3_issd.h {
