@@ -26,6 +26,31 @@ class Biases:
         return serde.bincode.serialize(self, Biases)
 
 
+class ExternalTriggerEventSource(enum.Enum):
+    SOFTWARE = 0
+    LINE0 = 1
+    LINE1 = 2
+    LINE2 = 3
+    LINE3 = 4
+    LINE4 = 5
+    LINE5 = 6
+    LINE6 = 7
+    LINE7 = 8
+    LINE8 = 9
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, ExternalTriggerEventSource)
+
+
+class LineMode(enum.Enum):
+    INPUT = 0
+    OUTPUT = 1
+    BIDIRECTIONAL = 2
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, LineMode)
+
+
 @dataclasses.dataclass
 class Line:
     value: serde.type.int32
@@ -113,8 +138,7 @@ class Configuration:
     rate_limiter: typing.Optional[RateLimiter] = None
     enable_output: bool = True
     lines: typing.Optional[Lines] = None
-    enable_external_events: bool = False
-    external_events_line: typing.Optional[Line] = None
+    external_trigger_event_source: ExternalTriggerEventSource = ExternalTriggerEventSource.SOFTWARE
 
     def serialize(self) -> bytes:
         return serde.bincode.serialize(self, Configuration)
