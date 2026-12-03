@@ -19,6 +19,7 @@ const STREAM_CHANNEL_PACKET_SIZE_ADDRESS: u32 = 0x0000_0D04;
 const DEVICE_TEMPERATURE_ADDRESS: u32 = 0x1010_0030;
 const DEVICE_TEMPERATURE_DIVIDER: f32 = 16.0;
 const HEARTBEAT_TIMEOUT_VALUE: i32 = 6000;
+const EVT3_FORMAT_VALUE: u32 = 0x81100E30;
 
 const GVSP_PAYLOAD_PACKET_FORMAT: u8 = 0x83;
 const GVSP_HEADER_LENGTH: usize = 20;
@@ -50,7 +51,36 @@ pub struct Biases {
     pub refr: i16,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct Line {
+    value: i32,
+}
+
+impl From<i32> for Line {
+    fn from(value: i32) -> Self {
+        match value {
+            0 => Line { value: 0 },
+            1 => Line { value: 1 },
+            2 => Line { value: 2 },
+            3 => Line { value: 3 },
+            4 => Line { value: 4 },
+            5 => Line { value: 5 },
+            6 => Line { value: 6 },
+            7 => Line { value: 7 },
+            8 => Line { value: 8 },
+            9 => Line { value: 9 },
+            _ => panic!("Only lines 0 - 9 are supported"),
+        }
+    }
+}
+
+impl From<Line> for i32 {
+    fn from(line: Line) -> Self {
+        line.value
+    }
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Lines {
     pub l0: Option<LineMode>,
     pub l1: Option<LineMode>,
@@ -70,6 +100,11 @@ impl Lines {
             self.l0, self.l1, self.l2, self.l3, self.l4, self.l5, self.l6, self.l7, self.l8,
             self.l9,
         ]
+    }
+
+    fn line_mode(&self, line: Line) -> Option<LineMode> {
+        let modes = self.modes();
+        modes[i32::from(line) as usize]
     }
 }
 
@@ -117,6 +152,8 @@ pub struct Configuration {
     pub rate_limiter: Option<RateLimiter>,
     pub enable_output: bool,
     pub lines: Option<Lines>,
+    pub enable_external_events: bool,
+    pub external_events_line: Option<Line>,
 }
 
 #[derive(thiserror::Error, Debug, Clone)]
@@ -176,6 +213,8 @@ pub const DEFAULT_CONFIGURATION: Configuration = Configuration {
     rate_limiter: None,
     enable_output: true,
     lines: None,
+    enable_external_events: false,
+    external_events_line: None,
 };
 
 pub const RING_CONFIGURATION: ring::Configuration = Device::RING_CONFIGURATION;
@@ -327,7 +366,6 @@ impl device::Device for Device {
         self.configuration_updater.update(configuration);
     }
 
-
     fn next_with_timeout(&self, timeout: &std::time::Duration) -> Option<ring::ReadBufferView<'_>> {
         self.ring.next_with_timeout(timeout)
     }
@@ -459,7 +497,12 @@ impl device::Ethernet for Device {
         }
         .write(&mut control_channel.gvcp(), camera_address)?;
 
-        update_configuration(&mut control_channel.gvcp(), camera_address, None, &configuration)?;
+        update_configuration(
+            &mut control_channel.gvcp(),
+            camera_address,
+            None,
+            &configuration,
+        )?;
         AcquisitionStart { value: 1 }.write_with_timeout(
             &mut control_channel.gvcp(),
             camera_address,
@@ -546,8 +589,9 @@ impl device::Ethernet for Device {
                     previous_identifier = Some(identifier);
                     let buffer = producer.buffer();
                     let length = (count - GVSP_HEADER_LENGTH).min(buffer.len());
-                    buffer[..length]
-                        .copy_from_slice(&datagram[GVSP_HEADER_LENGTH..GVSP_HEADER_LENGTH + length]);
+                    buffer[..length].copy_from_slice(
+                        &datagram[GVSP_HEADER_LENGTH..GVSP_HEADER_LENGTH + length],
+                    );
                     producer.commit(
                         length,
                         std::time::SystemTime::now(),
@@ -629,12 +673,54 @@ fn update_configuration(
     configuration: &Configuration,
 ) -> Result<(), Error> {
     let previous_biases = previous_configuration.map(|configuration| &configuration.biases);
-    update_bias!(diff_on, BiasDiffOn, gvcp, camera_address, previous_biases, configuration.biases);
-    update_bias!(diff_off, BiasDiffOff, gvcp, camera_address, previous_biases, configuration.biases);
-    update_bias!(diff, BiasDiff, gvcp, camera_address, previous_biases, configuration.biases);
-    update_bias!(refr, BiasRefr, gvcp, camera_address, previous_biases, configuration.biases);
-    update_bias!(fo, BiasFo, gvcp, camera_address, previous_biases, configuration.biases);
-    update_bias!(hpf, BiasHpf, gvcp, camera_address, previous_biases, configuration.biases);
+    update_bias!(
+        diff_on,
+        BiasDiffOn,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
+    update_bias!(
+        diff_off,
+        BiasDiffOff,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
+    update_bias!(
+        diff,
+        BiasDiff,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
+    update_bias!(
+        refr,
+        BiasRefr,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
+    update_bias!(
+        fo,
+        BiasFo,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
+    update_bias!(
+        hpf,
+        BiasHpf,
+        gvcp,
+        camera_address,
+        previous_biases,
+        configuration.biases
+    );
 
     if previous_configuration.is_none() {
         // Drop mode is locked while acquisition is running, so configure it before
@@ -727,7 +813,51 @@ fn update_configuration(
             configuration.lines.as_ref(),
         )?;
     }
+
+    if match previous_configuration {
+        Some(previous_configuration) => {
+            previous_configuration.enable_external_events != configuration.enable_external_events
+                || previous_configuration.external_events_line != configuration.external_events_line
+        }
+        None => true,
+    } {
+        update_external_events(
+            gvcp,
+            camera_address,
+            configuration.enable_external_events,
+            configuration.external_events_line,
+            configuration.lines.as_ref(),
+        )?;
+    }
     Ok(())
+}
+
+fn update_external_events(
+    gvcp: &mut ethernet::Ethernet,
+    camera_address: std::net::Ipv4Addr,
+    external_events_enable: bool,
+    external_events_line: Option<Line>,
+    lines: Option<&Lines>,
+) -> Result<(), Error> {
+    let line_mode = lines
+        .expect("Expected lines to be provided when external event settings are updated.")
+        .line_mode(external_events_line.expect(
+            "Expected external_events_line to be provided when external event settings are updated",
+        ))
+        .expect("Expected line mode to be set for a line that is being configured.");
+    assert!(
+        line_mode == LineMode::Input,
+        "External events require the line mode to be set to input"
+    );
+
+    let line_n: i32 = external_events_line.unwrap().into(); // guaranteed not to panic by
+                                                            // assertion
+
+    EventFormat {
+        value: EVT3_FORMAT_VALUE as i32,
+    }
+    .write(gvcp, camera_address)?;
+    ExternalEventSource { value: line_n + 1 }.write(gvcp, camera_address)
 }
 
 fn update_lines(
@@ -751,7 +881,10 @@ fn update_lines(
                 Some(previous_modes) => previous_modes[index] != Some(mode),
                 None => true,
             } {
-                LineSelect { value: index as i32 }.write(gvcp, camera_address)?;
+                LineSelect {
+                    value: index as i32,
+                }
+                .write(gvcp, camera_address)?;
                 LineModeRegister { value: mode as i32 }.write(gvcp, camera_address)?;
             }
         }
@@ -781,8 +914,7 @@ fn mask_ranges(mask: &[u64], length: usize, set: bool) -> Vec<(i32, i32)> {
     let mut result = Vec::new();
     let mut start = None;
     for index in 0..=length {
-        let selected =
-            index < length && (((mask[index / 64] >> (index % 64)) & 1 != 0) == set);
+        let selected = index < length && (((mask[index / 64] >> (index % 64)) & 1 != 0) == set);
         if selected && start.is_none() {
             start = Some(index);
         } else if !selected && start.is_some() {
@@ -1083,10 +1215,10 @@ fn local_ipv4_interfaces() -> Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)> {
                         let address = std::net::Ipv4Addr::from(
                             (*(socket_address
                                 as *const windows_sys::Win32::Networking::WinSock::SOCKADDR_IN))
-                            .sin_addr
-                            .S_un
-                            .S_addr
-                            .to_ne_bytes(),
+                                .sin_addr
+                                .S_un
+                                .S_addr
+                                .to_ne_bytes(),
                         );
                         if !address.is_loopback() {
                             let prefix_length =
@@ -1228,3 +1360,5 @@ bias_register! { BiasFo, 0x13F3_0050 }
 bias_register! { BiasHpf, 0x13F3_0064 }
 register! { LineSelect, 0x1150_0000 }
 register! { LineModeRegister, 0x1150_0004 }
+register! { ExternalEventSource, 0x13F4_000C }
+register! { EventFormat, 0x13F4_0000 }
