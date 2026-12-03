@@ -50,6 +50,29 @@ pub struct Biases {
     pub refr: i16,
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct Lines {
+    pub l0: Option<LineMode>,
+    pub l1: Option<LineMode>,
+    pub l2: Option<LineMode>,
+    pub l3: Option<LineMode>,
+    pub l4: Option<LineMode>,
+    pub l5: Option<LineMode>,
+    pub l6: Option<LineMode>,
+    pub l7: Option<LineMode>,
+    pub l8: Option<LineMode>,
+    pub l9: Option<LineMode>,
+}
+
+impl Lines {
+    fn modes(&self) -> [Option<LineMode>; 10] {
+        [
+            self.l0, self.l1, self.l2, self.l3, self.l4, self.l5, self.l6, self.l7, self.l8,
+            self.l9,
+        ]
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BiasesBounds {
     pub fo: properties::Bounds<i16>,
@@ -65,6 +88,13 @@ pub struct RateLimiter {
     pub rate_mev_per_second: Option<f64>,
     pub reference_period_us: Option<u32>,
     pub reference_event_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LineMode {
+    Input = 0,
+    Output = 1,
+    Bidirectional = 2,
 }
 
 #[allow(dead_code)]
@@ -86,6 +116,7 @@ pub struct Configuration {
     pub mask_intersection_only: bool,
     pub rate_limiter: Option<RateLimiter>,
     pub enable_output: bool,
+    pub lines: Option<Lines>,
 }
 
 #[derive(thiserror::Error, Debug, Clone)]
@@ -144,6 +175,7 @@ pub const DEFAULT_CONFIGURATION: Configuration = Configuration {
     mask_intersection_only: false,
     rate_limiter: None,
     enable_output: true,
+    lines: None,
 };
 
 pub const RING_CONFIGURATION: ring::Configuration = Device::RING_CONFIGURATION;
@@ -684,6 +716,46 @@ fn update_configuration(
     } {
         update_region_of_interest(gvcp, camera_address, configuration)?;
     }
+    if match previous_configuration {
+        Some(previous_configuration) => previous_configuration.lines != configuration.lines,
+        None => true,
+    } {
+        update_lines(
+            gvcp,
+            camera_address,
+            previous_configuration.and_then(|configuration| configuration.lines.as_ref()),
+            configuration.lines.as_ref(),
+        )?;
+    }
+    Ok(())
+}
+
+fn update_lines(
+    gvcp: &mut ethernet::Ethernet,
+    camera_address: std::net::Ipv4Addr,
+    previous_lines: Option<&Lines>,
+    lines: Option<&Lines>,
+) -> Result<(), Error> {
+    // The line mode register is write-locked while the acquisition is running,
+    // so runtime updates may fail with a GVCP access denied error unless the
+    // camera is re-opened.
+    let lines = match lines {
+        Some(lines) => lines,
+        None => return Ok(()),
+    };
+    let modes = lines.modes();
+    let previous_modes = previous_lines.map(|lines| lines.modes());
+    for (index, mode) in modes.into_iter().enumerate() {
+        if let Some(mode) = mode {
+            if match previous_modes {
+                Some(previous_modes) => previous_modes[index] != Some(mode),
+                None => true,
+            } {
+                LineSelect { value: index as i32 }.write(gvcp, camera_address)?;
+                LineModeRegister { value: mode as i32 }.write(gvcp, camera_address)?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1154,3 +1226,5 @@ bias_register! { BiasDiff, 0x13F3_0028 }
 bias_register! { BiasRefr, 0x13F3_003C }
 bias_register! { BiasFo, 0x13F3_0050 }
 bias_register! { BiasHpf, 0x13F3_0064 }
+register! { LineSelect, 0x1150_0000 }
+register! { LineModeRegister, 0x1150_0004 }
