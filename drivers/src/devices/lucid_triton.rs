@@ -132,6 +132,20 @@ pub enum LineMode {
     Bidirectional = 2,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ExternalTriggerEventSource {
+    Software = 0,
+    Line0 = 1,
+    Line1 = 2,
+    Line2 = 3,
+    Line3 = 4,
+    Line4 = 5,
+    Line5 = 6,
+    Line6 = 7,
+    Line7 = 8,
+    Line8 = 9,
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -152,8 +166,7 @@ pub struct Configuration {
     pub rate_limiter: Option<RateLimiter>,
     pub enable_output: bool,
     pub lines: Option<Lines>,
-    pub enable_external_events: bool,
-    pub external_events_line: Option<Line>,
+    pub external_trigger_event_source: ExternalTriggerEventSource,
 }
 
 #[derive(thiserror::Error, Debug, Clone)]
@@ -213,8 +226,7 @@ pub const DEFAULT_CONFIGURATION: Configuration = Configuration {
     rate_limiter: None,
     enable_output: true,
     lines: None,
-    enable_external_events: false,
-    external_events_line: None,
+    external_trigger_event_source: ExternalTriggerEventSource::Software,
 };
 
 pub const RING_CONFIGURATION: ring::Configuration = Device::RING_CONFIGURATION;
@@ -816,18 +828,12 @@ fn update_configuration(
 
     if match previous_configuration {
         Some(previous_configuration) => {
-            previous_configuration.enable_external_events != configuration.enable_external_events
-                || previous_configuration.external_events_line != configuration.external_events_line
+            previous_configuration.external_trigger_event_source
+                != configuration.external_trigger_event_source
         }
         None => true,
     } {
-        update_external_events(
-            gvcp,
-            camera_address,
-            configuration.enable_external_events,
-            configuration.external_events_line,
-            configuration.lines.as_ref(),
-        )?;
+        update_external_events(gvcp, camera_address, previous_configuration, configuration)?;
     }
     Ok(())
 }
@@ -835,29 +841,45 @@ fn update_configuration(
 fn update_external_events(
     gvcp: &mut ethernet::Ethernet,
     camera_address: std::net::Ipv4Addr,
-    external_events_enable: bool,
-    external_events_line: Option<Line>,
-    lines: Option<&Lines>,
+    previous_configuration: Option<&Configuration>,
+    configuration: &Configuration,
 ) -> Result<(), Error> {
-    let line_mode = lines
-        .expect("Expected lines to be provided when external event settings are updated.")
-        .line_mode(external_events_line.expect(
-            "Expected external_events_line to be provided when external event settings are updated",
-        ))
-        .expect("Expected line mode to be set for a line that is being configured.");
-    assert!(
-        line_mode == LineMode::Input,
-        "External events require the line mode to be set to input"
-    );
-
-    let line_n: i32 = external_events_line.unwrap().into(); // guaranteed not to panic by
-                                                            // assertion
-
-    EventFormat {
-        value: EVT3_FORMAT_VALUE as i32,
+    let source = configuration.external_trigger_event_source;
+    let source_n = source as i32;
+    if source_n > 0 {
+        let line = Line::from(source_n - 1);
+        let line_mode = configuration
+            .lines
+            .ok_or_else(|| {
+                Error::InvalidConfiguration(
+                    "a hardware external trigger event source requires lines to be set".to_owned(),
+                )
+            })?
+            .line_mode(line)
+            .ok_or_else(|| {
+                Error::InvalidConfiguration(format!(
+                    "a hardware external trigger event source requires the mode of line {} to be set",
+                    source_n - 1
+                ))
+            })?;
+        if line_mode != LineMode::Input {
+            return Err(Error::InvalidConfiguration(format!(
+                "the mode of line {} must be input to use it as the external trigger event source",
+                source_n - 1
+            )));
+        }
+        if previous_configuration.is_none() {
+            // The event format register is locked while the transport
+            // parameters are locked, so it is only written at open before the
+            // acquisition starts. EVT3 is also the camera default, so a
+            // runtime write would not be needed.
+            EventFormat {
+                value: EVT3_FORMAT_VALUE as i32,
+            }
+            .write(gvcp, camera_address)?;
+        }
     }
-    .write(gvcp, camera_address)?;
-    ExternalEventSource { value: line_n + 1 }.write(gvcp, camera_address)
+    ExternalTriggerEventSourceRegister { value: source_n }.write(gvcp, camera_address)
 }
 
 fn update_lines(
@@ -1360,5 +1382,5 @@ bias_register! { BiasFo, 0x13F3_0050 }
 bias_register! { BiasHpf, 0x13F3_0064 }
 register! { LineSelect, 0x1150_0000 }
 register! { LineModeRegister, 0x1150_0004 }
-register! { ExternalEventSource, 0x13F4_000C }
+register! { ExternalTriggerEventSourceRegister, 0x13F4_000C }
 register! { EventFormat, 0x13F4_0000 }
