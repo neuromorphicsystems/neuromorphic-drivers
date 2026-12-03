@@ -196,13 +196,12 @@ impl<'de> de::Deserializer<'de> for Deserializer<'de, '_> {
         let mut format = Format::unknown();
         self.format
             .unify(Format::Option(Box::new(format.clone())))?;
-        if format.is_unknown() {
-            let inner = Deserializer::new(self.tracer, self.samples, &mut format);
-            visitor.visit_some(inner)
-        } else {
-            // Cut exploration.
-            visitor.visit_none()
-        }
+        // Always explore the inner type. The multi-pass tracing loop re-runs
+        // deserialization to discover the missing variants of enums; cutting
+        // the exploration of options whose format is already known would also
+        // cut the discovery of the variants of the enums that they contain.
+        let inner = Deserializer::new(self.tracer, self.samples, &mut format);
+        visitor.visit_some(inner)
     }
 
     fn deserialize_unit<V>(self, visitor: V) -> Result<V::Value>
