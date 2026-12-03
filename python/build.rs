@@ -163,6 +163,7 @@ fn generate_dataclasses<Writer: std::io::Write, Structure>(
     writer: &mut Writer,
     default_structure: &Structure,
     mut parameters: DataclassParameters,
+    trace_types: &[fn(&mut reflect::Tracer)],
 ) -> std::collections::HashMap<String, String>
 where
     Structure: serde::Serialize + serde::de::Deserialize<'static>,
@@ -179,6 +180,12 @@ where
         reflect::Format::TypeName(name) => name,
         _ => panic!("the root format is not a type name"),
     };
+    // Enum types that are only reachable through None options in the traced
+    // values record a single variant. Trace them explicitly to discover all
+    // their variants.
+    for trace_type in trace_types {
+        trace_type(&mut tracer);
+    }
     if let Some(new_root_name) = parameters.new_root_name {
         parameters
             .name_to_new_name
@@ -485,6 +492,16 @@ macro_rules! generate {
                 );
                 let has_row_column_mask =
                     matches!(stringify!($module), "prophesee_evk4" | "lucid_triton");
+                let trace_types: &[fn(&mut reflect::Tracer)] =
+                    if stringify!($module) == "lucid_triton" {
+                        &[|tracer| {
+                            tracer
+                                .trace_simple_type::<neuromorphic_drivers::devices::lucid_triton::LineMode>()
+                                .unwrap();
+                        }]
+                    } else {
+                        &[]
+                    };
                 writeln!(writer, concat!(
                     "import dataclasses\n",
                     "import enum\n",
@@ -511,6 +528,7 @@ macro_rules! generate {
                         name_to_new_name: std::collections::HashMap::new(),
                         new_root_name: None,
                     },
+                    trace_types,
                 );
                 generate_dataclasses(
                     &mut writer,
@@ -523,6 +541,7 @@ macro_rules! generate {
                         name_to_new_name: std::collections::HashMap::new(),
                         new_root_name: Some("BiasesBounds".to_owned()),
                     },
+                    &[],
                 );
                 generate_dataclasses(
                     &mut writer,
@@ -535,6 +554,7 @@ macro_rules! generate {
                         name_to_new_name: std::collections::HashMap::new(),
                         new_root_name: Some("RingConfiguration".to_owned()),
                     },
+                    &[],
                 );
                 generate_dataclasses(
                     &mut writer,
@@ -550,6 +570,7 @@ macro_rules! generate {
                         name_to_new_name: std::collections::HashMap::new(),
                         new_root_name: Some("Properties".into()),
                     },
+                    &[],
                 );
                 if has_row_column_mask {
                     let dedent = |field_type: &String| {

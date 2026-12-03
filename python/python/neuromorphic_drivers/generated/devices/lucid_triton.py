@@ -26,6 +26,48 @@ class Biases:
         return serde.bincode.serialize(self, Biases)
 
 
+class ExternalTriggerEventSource(enum.Enum):
+    SOFTWARE = 0
+    LINE0 = 1
+    LINE1 = 2
+    LINE2 = 3
+    LINE3 = 4
+    LINE4 = 5
+    LINE5 = 6
+    LINE6 = 7
+    LINE7 = 8
+    LINE8 = 9
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, ExternalTriggerEventSource)
+
+
+class LineMode(enum.Enum):
+    INPUT = 0
+    OUTPUT = 1
+    BIDIRECTIONAL = 2
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, LineMode)
+
+
+@dataclasses.dataclass
+class Line:
+    value: serde.type.int32
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, Line)
+
+
+class LineMode(enum.Enum):
+    INPUT = 0
+    OUTPUT = 1
+    BIDIRECTIONAL = 2
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, LineMode)
+
+
 @dataclasses.dataclass
 class RateLimiter:
     rate_mev_per_second: typing.Optional[serde.type.float64] = None
@@ -34,6 +76,23 @@ class RateLimiter:
 
     def serialize(self) -> bytes:
         return serde.bincode.serialize(self, RateLimiter)
+
+
+@dataclasses.dataclass
+class Lines:
+    l0: typing.Optional[LineMode] = None
+    l1: typing.Optional[LineMode] = None
+    l2: typing.Optional[LineMode] = None
+    l3: typing.Optional[LineMode] = None
+    l4: typing.Optional[LineMode] = None
+    l5: typing.Optional[LineMode] = None
+    l6: typing.Optional[LineMode] = None
+    l7: typing.Optional[LineMode] = None
+    l8: typing.Optional[LineMode] = None
+    l9: typing.Optional[LineMode] = None
+
+    def serialize(self) -> bytes:
+        return serde.bincode.serialize(self, Lines)
 
 
 @dataclasses.dataclass
@@ -78,6 +137,8 @@ class Configuration:
     mask_intersection_only: bool = False
     rate_limiter: typing.Optional[RateLimiter] = None
     enable_output: bool = True
+    lines: typing.Optional[Lines] = None
+    external_trigger_event_source: ExternalTriggerEventSource = ExternalTriggerEventSource.SOFTWARE
 
     def serialize(self) -> bytes:
         return serde.bincode.serialize(self, Configuration)
