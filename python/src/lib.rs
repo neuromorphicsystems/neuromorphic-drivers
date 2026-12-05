@@ -630,6 +630,7 @@ impl Device {
 fn neuromorphic_drivers(module: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
     module.add_class::<Device>()?;
     module.add_function(pyo3::wrap_pyfunction!(list_devices, module)?)?;
+    module.add("UDEV_RULES", neuromorphic_drivers_rs::UDEV_RULES)?;
     #[cfg(windows)]
     module.add_function(pyo3::wrap_pyfunction!(install_winusb_drivers, module)?)?;
     Ok(())

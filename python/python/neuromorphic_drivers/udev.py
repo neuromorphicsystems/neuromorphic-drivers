@@ -12,6 +12,11 @@ def install_udev_rules(
     import subprocess
     import sys
 
+    if __spec__ is None:
+        from neuromorphic_drivers import UDEV_RULES  # ty: ignore[missing-module-member]
+    else:
+        from .neuromorphic_drivers import UDEV_RULES  # ty: ignore[import-not-found]
+
     if not skip_system_check:
         if sys.platform == "win32":
             if skip_system_warn:
@@ -40,14 +45,9 @@ def install_udev_rules(
         )
         sys.exit(0)
     with builtins.open(output, "w") as output_file:
-        output_file.write(
-            'SUBSYSTEM=="usb", ATTRS{idVendor}=="152a", ATTRS{idProduct}=="84[0-1]?", MODE="0666"\n'
-            'SUBSYSTEM=="usb", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="00f[4-5]", MODE="0666"\n'
-            'SUBSYSTEM=="usb", ATTRS{idVendor}=="31f7", ATTRS{idProduct}=="000[3-4]", MODE="0666"\n'
-            'SUBSYSTEM=="usb", ATTRS{idVendor}=="1409", ATTRS{idProduct}=="8e00", MODE="0666"\n'
-        )
+        output_file.write(UDEV_RULES)
     subprocess.check_call(["udevadm", "control", "--reload-rules"])
-    subprocess.check_call(["udevadm", "trigger"])
+    subprocess.check_call(["udevadm", "trigger", "--subsystem-match=usb"])
 
 
 def install_udev_rules_program():

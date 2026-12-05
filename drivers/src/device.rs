@@ -136,7 +136,11 @@ pub trait Usb: Device {
                 Err(_) => false,
             })
         {
-            if let Some(serial) = Self::read_serial(&mut device.open()?).transpose() {
+            if let Some(serial) = device
+                .open()
+                .and_then(|mut handle| Self::read_serial(&mut handle))
+                .transpose()
+            {
                 result.push(ListedDevice {
                     location: Location::BusNumberAndAddress {
                         bus_number: device.bus_number(),
@@ -151,84 +155,18 @@ pub trait Usb: Device {
     }
 
     fn open_any(context: &rusb::Context) -> Result<HandleAndProperties, usb::Error> {
-        match context.devices()?.iter().find_map(
-            |device| -> Option<rusb::Result<HandleAndProperties>> {
-                match device.device_descriptor() {
-                    Ok(descriptor) => {
-                        let device_vendor_and_product_id =
-                            (descriptor.vendor_id(), descriptor.product_id());
-                        if Self::VENDOR_AND_PRODUCT_IDS
-                            .iter()
-                            .any(|vendor_and_product_id| {
-                                device_vendor_and_product_id == *vendor_and_product_id
-                            })
-                        {
-                            let mut handle = match device.open() {
-                                Ok(handle) => handle,
-                                Err(error) => return Some(Err(error)),
-                            };
-                            let device_serial = match Self::read_serial(&mut handle) {
-                                Ok(Some(serial)) => serial,
-                                Ok(None) => return None, // ignore unsupported devices
-                                Err(_) => return None, // do not raise an error if the device is already open
-                            };
-                            let _ = handle.set_auto_detach_kernel_driver(true);
-                            Some(Ok((handle, device_vendor_and_product_id, device_serial)))
-                        } else {
-                            None
-                        }
-                    }
-                    Err(_) => None,
-                }
-            },
-        ) {
-            Some(result) => Ok(result?),
-            None => Err(usb::Error::Device),
-        }
+        open_first::<Self>(context, |_| true, usb::Error::Device)
     }
 
     fn open_serial(
         context: &rusb::Context,
         serial: &str,
     ) -> Result<HandleAndProperties, usb::Error> {
-        match context.devices()?.iter().find_map(
-            |device| -> Option<rusb::Result<HandleAndProperties>> {
-                match device.device_descriptor() {
-                    Ok(descriptor) => {
-                        let device_vendor_and_product_id =
-                            (descriptor.vendor_id(), descriptor.product_id());
-                        if Self::VENDOR_AND_PRODUCT_IDS
-                            .iter()
-                            .any(|vendor_and_product_id| {
-                                device_vendor_and_product_id == *vendor_and_product_id
-                            })
-                        {
-                            let mut handle = match device.open() {
-                                Ok(handle) => handle,
-                                Err(error) => return Some(Err(error)),
-                            };
-                            let device_serial = match Self::read_serial(&mut handle) {
-                                Ok(Some(serial)) => serial,
-                                Ok(None) => return None, // ignore unsupported devices
-                                Err(_) => return None, // do not raise an error if the device is already open
-                            };
-                            if *serial == device_serial {
-                                let _ = handle.set_auto_detach_kernel_driver(true);
-                                Some(Ok((handle, device_vendor_and_product_id, device_serial)))
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    }
-                    Err(_) => None,
-                }
-            },
-        ) {
-            Some(result) => Ok(result?),
-            None => Err(usb::Error::Serial((*serial).to_owned())),
-        }
+        open_first::<Self>(
+            context,
+            |device_serial| device_serial == serial,
+            usb::Error::Serial(serial.to_owned()),
+        )
     }
 
     fn open_bus_number_and_address(
@@ -297,4 +235,34 @@ pub trait Usb: Device {
             }),
         }
     }
+}
+
+fn open_first<UsbDevice: Usb>(
+    context: &rusb::Context,
+    accept: impl Fn(&str) -> bool,
+    not_found: usb::Error,
+) -> Result<HandleAndProperties, usb::Error> {
+    let mut first_error = None;
+    for device in context.devices()?.iter() {
+        let Ok(descriptor) = device.device_descriptor() else {
+            continue;
+        };
+        let vendor_and_product_id = (descriptor.vendor_id(), descriptor.product_id());
+        if !UsbDevice::VENDOR_AND_PRODUCT_IDS.contains(&vendor_and_product_id) {
+            continue;
+        }
+        match device.open().and_then(|mut handle| {
+            UsbDevice::read_serial(&mut handle).map(|serial| (handle, serial))
+        }) {
+            Ok((handle, Some(serial))) if accept(&serial) => {
+                let _ = handle.set_auto_detach_kernel_driver(true);
+                return Ok((handle, vendor_and_product_id, serial));
+            }
+            Ok(_) => (),
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    Err(first_error.map_or(not_found, usb::Error::from))
 }
