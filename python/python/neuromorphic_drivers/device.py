@@ -1,6 +1,6 @@
 from . import status
 from .generated import enums, unions
-from .neuromorphic_drivers import (  # ty: ignore[unresolved-import]
+from .neuromorphic_drivers import (  # ty: ignore[import-not-found]
     Device as ExtensionDevice,
 )
 

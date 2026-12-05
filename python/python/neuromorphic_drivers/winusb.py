@@ -19,7 +19,7 @@ def install_winusb_drivers():
             sys.exit(0)
         sys.stderr.write("WinUSB drivers are only compatible with Windows\n")
         sys.exit(1)
-    from .neuromorphic_drivers import (  # ty: ignore[unresolved-import]
+    from .neuromorphic_drivers import (  # ty: ignore[import-not-found]
         install_winusb_drivers as extension_install_winusb_drivers,
     )
 

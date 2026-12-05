@@ -39,7 +39,7 @@ ignore = [
 exclude = ["python/neuromorphic_drivers/generated"]
 
 [tool.ty.rules]
-empty-body = "ignore"
+invalid-implicit-return-in-function-with-stub-body = "ignore"
 
 [project.scripts]
 neuromorphic-drivers-install-udev-rules = "neuromorphic_drivers:install_udev_rules_program"
