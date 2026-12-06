@@ -46,6 +46,7 @@ def install_udev_rules(
         sys.exit(0)
     with builtins.open(output, "w") as output_file:
         output_file.write(UDEV_RULES)
+    os.chmod(output, 0o644)
     subprocess.check_call(["udevadm", "control", "--reload-rules"])
     subprocess.check_call(["udevadm", "trigger", "--subsystem-match=usb"])
 
