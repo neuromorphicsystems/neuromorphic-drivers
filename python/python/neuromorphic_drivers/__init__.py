@@ -6,7 +6,7 @@ import sys
 from . import serde as serde
 from .generated.devices_types import *
 from .mask import *
-from .neuromorphic_drivers import (  # ty: ignore[unresolved-import]
+from .neuromorphic_drivers import (  # ty: ignore[import-not-found]
     list_devices as extension_list_devices,
 )
 from .orientation import *

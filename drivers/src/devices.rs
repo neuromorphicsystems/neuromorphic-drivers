@@ -353,6 +353,7 @@ macro_rules! register {
                         }
                     },
                     None => {
+                        let mut first_error = None;
                         $(
                             match open_for!(
                                 $transport,
@@ -370,11 +371,13 @@ macro_rules! register {
                                     Error::DeviceWithSerial {device_type: _, serial: _} => (),
                                     Error::Device(_) => (),
                                     Error::AddressUnsupported(_) => (),
-                                    error => return Err(error.into()),
+                                    error => {
+                                        first_error.get_or_insert(error);
+                                    }
                                 }
                             };
                         )+
-                        Err(match identifier {
+                        Err(first_error.unwrap_or_else(|| match identifier {
                             Identifier::Serial(serial) => Error::Serial(serial.to_owned()),
                             Identifier::Location(crate::device::Location::BusNumberAndAddress {
                                 bus_number,
@@ -382,7 +385,7 @@ macro_rules! register {
                             }) => Error::BusNumberAndAddressNotFound {bus_number, address},
                             Identifier::Location(crate::device::Location::Address(_)) => Error::NoDevice,
                             Identifier::None => Error::NoDevice
-                        })
+                        }))
                     }
                 }
             }

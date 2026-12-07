@@ -42,6 +42,8 @@ pub use libusb1_sys;
 pub use neuromorphic_types as types;
 pub use rusb;
 
+pub const UDEV_RULES: &str = include_str!("../65-neuromorphic-drivers.rules");
+
 pub fn flag_and_event_loop(
 ) -> Result<(Flag<Error, UsbOverflow>, std::sync::Arc<UsbEventLoop>), usb::Error> {
     let flag = Flag::new();
