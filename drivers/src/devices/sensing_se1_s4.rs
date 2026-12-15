@@ -1261,6 +1261,57 @@ fn update_configuration(
         }
         .write(handle)?;
     }
+
+    // Event Rate Controller: the rate limiter can change while the camera runs
+    // (at the start it is set with the other registers of the sensor)
+    if match previous_configuration {
+        Some(previous_configuration) => {
+            previous_configuration.rate_limiter != configuration.rate_limiter
+        }
+        None => false,
+    } {
+        match &configuration.rate_limiter {
+            Some(rate_limiter) => {
+                ErcInDropRateControl {
+                    enable: 1,
+                    reserved_1_32: 0,
+                }
+                .write(handle)?;
+                ErcReferencePeriod {
+                    duration_us: rate_limiter.reference_period_us as u32,
+                    reserved_10_32: 0,
+                }
+                .write(handle)?;
+                ErcTdTargetEventRate {
+                    maximum_per_period: rate_limiter.maximum_events_per_period,
+                    reserved_22_32: 0,
+                }
+                .write(handle)?;
+                ErcControl {
+                    enable: 1,
+                    reserved_1_32: 1,
+                }
+                .write(handle)?;
+            }
+            None => {
+                ErcInDropRateControl {
+                    enable: 0,
+                    reserved_1_32: 0,
+                }
+                .write(handle)?;
+                ErcControl {
+                    enable: 0,
+                    reserved_1_32: 1,
+                }
+                .write(handle)?;
+            }
+        }
+        ErcTDroppingControl {
+            enable: configuration.rate_limiter.is_some() as u32,
+            reserved_1_32: 0,
+        }
+        .write(handle)?;
+    }
     {
         let previous_biases = previous_configuration.map(|configuration| &configuration.biases);
         update_bias!(
