@@ -136,7 +136,23 @@ pub trait Usb: Device {
                 Err(_) => false,
             })
         {
-            if let Some(serial) = Self::read_serial(&mut device.open()?).transpose() {
+            // Windows (WinUSB): a device that is already open, also in this process, can not be
+            // opened again; list it with the error instead of failing the whole list
+            let mut handle = match device.open() {
+                Ok(handle) => handle,
+                Err(error) => {
+                    result.push(ListedDevice {
+                        location: Location::BusNumberAndAddress {
+                            bus_number: device.bus_number(),
+                            address: device.address(),
+                        },
+                        connection: crate::usb::Speed::from(device.speed()).into(),
+                        serial: Err(error.into()),
+                    });
+                    continue;
+                }
+            };
+            if let Some(serial) = Self::read_serial(&mut handle).transpose() {
                 result.push(ListedDevice {
                     location: Location::BusNumberAndAddress {
                         bus_number: device.bus_number(),
@@ -151,6 +167,9 @@ pub trait Usb: Device {
     }
 
     fn open_any(context: &rusb::Context) -> Result<HandleAndProperties, usb::Error> {
+        // devices that can not be opened (Windows: already open, also in this process) are skipped;
+        // the first error is returned if no device can be used
+        let mut busy: Option<rusb::Error> = None;
         match context.devices()?.iter().find_map(
             |device| -> Option<rusb::Result<HandleAndProperties>> {
                 match device.device_descriptor() {
@@ -165,7 +184,10 @@ pub trait Usb: Device {
                         {
                             let mut handle = match device.open() {
                                 Ok(handle) => handle,
-                                Err(error) => return Some(Err(error)),
+                                Err(error) => {
+                                    busy.get_or_insert(error);
+                                    return None;
+                                }
                             };
                             let device_serial = match Self::read_serial(&mut handle) {
                                 Ok(Some(serial)) => serial,
@@ -183,7 +205,7 @@ pub trait Usb: Device {
             },
         ) {
             Some(result) => Ok(result?),
-            None => Err(usb::Error::Device),
+            None => Err(busy.map(usb::Error::from).unwrap_or(usb::Error::Device)),
         }
     }
 
@@ -191,6 +213,10 @@ pub trait Usb: Device {
         context: &rusb::Context,
         serial: &str,
     ) -> Result<HandleAndProperties, usb::Error> {
+        // devices that can not be opened (Windows: already open, for instance the other camera
+        // of a pair opened by this process) are skipped; if the serial is not found, the first
+        // such error is returned (the wanted device may be the busy one)
+        let mut busy: Option<rusb::Error> = None;
         match context.devices()?.iter().find_map(
             |device| -> Option<rusb::Result<HandleAndProperties>> {
                 match device.device_descriptor() {
@@ -205,7 +231,10 @@ pub trait Usb: Device {
                         {
                             let mut handle = match device.open() {
                                 Ok(handle) => handle,
-                                Err(error) => return Some(Err(error)),
+                                Err(error) => {
+                                    busy.get_or_insert(error);
+                                    return None;
+                                }
                             };
                             let device_serial = match Self::read_serial(&mut handle) {
                                 Ok(Some(serial)) => serial,
@@ -227,7 +256,9 @@ pub trait Usb: Device {
             },
         ) {
             Some(result) => Ok(result?),
-            None => Err(usb::Error::Serial((*serial).to_owned())),
+            None => Err(busy
+                .map(usb::Error::from)
+                .unwrap_or_else(|| usb::Error::Serial((*serial).to_owned()))),
         }
     }
 
