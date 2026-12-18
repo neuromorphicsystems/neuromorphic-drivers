@@ -121,6 +121,9 @@ pub enum Error {
     #[error(transparent)]
     Usb(#[from] usb::Error),
 
+    #[error("unsupported product \"{0}\"")]
+    UnsupportedProduct(String),
+
     #[error("short write ({requested} bytes requested, {written} bytes written)")]
     ShortWrite { requested: usize, written: usize },
 
@@ -368,48 +371,14 @@ impl device::Usb for Device {
             ],
             TIMEOUT,
         )?;
-        usb::assert_string_descriptor_any(
-            &handle,
-            0x80,
-            0x06,
-            0x0302,
-            0x0409,
-            &[
-                // "EVK4" (UTF-16)
-                &[b'E', 0x00, b'V', 0x00, b'K', 0x00, b'4', 0x00],
-                // "SilkyEvCam HD v03.09.00C" (UTF-16)
-                &[
-                    b'S', 0x00, b'i', 0x00, b'l', 0x00, b'k', 0x00, b'y', 0x00, b'E', 0x00, b'v',
-                    0x00, b'C', 0x00, b'a', 0x00, b'm', 0x00, b' ', 0x00, b'H', 0x00, b'D', 0x00,
-                    b' ', 0x00, b'v', 0x00, b'0', 0x00, b'3', 0x00, b'.', 0x00, b'0', 0x00, b'9',
-                    0x00, b'.', 0x00, b'0', 0x00, b'0', 0x00, b'C', 0x00,
-                ],
-                // "SilkyEvCam HD Lite v03.09.01C" (UTF-16)
-                &[
-                    b'S', 0x00, b'i', 0x00, b'l', 0x00, b'k', 0x00, b'y', 0x00, b'E', 0x00, b'v',
-                    0x00, b'C', 0x00, b'a', 0x00, b'm', 0x00, b' ', 0x00, b'H', 0x00, b'D', 0x00,
-                    b' ', 0x00, b'L', 0x00, b'i', 0x00, b't', 0x00, b'e', 0x00, b' ', 0x00, b'v',
-                    0x00, b'0', 0x00, b'3', 0x00, b'.', 0x00, b'0', 0x00, b'9', 0x00, b'.', 0x00,
-                    b'0', 0x00, b'1', 0x00, b'C', 0x00,
-                ],
-                // "UE-39B0XCP" (UTF-16)
-                &[
-                    b'U', 0x00, b'E', 0x00, b'-', 0x00, b'3', 0x00, b'9', 0x00, b'B', 0x00, b'0',
-                    0x00, b'X', 0x00, b'C', 0x00, b'P', 0x00,
-                ],
-                // "UE-39B2XLS" (UTF-16)
-                &[
-                    b'U', 0x00, b'E', 0x00, b'-', 0x00, b'3', 0x00, b'9', 0x00, b'B', 0x00, b'2',
-                    0x00, b'X', 0x00, b'L', 0x00, b'S', 0x00
-                ],
-                // "UE-39B4XLS" (UTF-16)
-                &[
-                    b'U', 0x00, b'E', 0x00, b'-', 0x00, b'3', 0x00, b'9', 0x00, b'B', 0x00, b'4',
-                    0x00, b'X', 0x00, b'L', 0x00, b'S', 0x00
-                ],
-            ],
-            TIMEOUT,
-        )?;
+        let product = handle.read_string_descriptor_ascii(2)?;
+        if !matches!(
+            product.as_str(),
+            "EVK4" | "SilkyEvCam HD v03.09.00C" | "SilkyEvCam HD Lite v03.09.01C"
+        ) && !product.starts_with("UE-39B")
+        {
+            return Err(Error::UnsupportedProduct(product));
+        }
         request(
             &handle,
             &[0x79, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
